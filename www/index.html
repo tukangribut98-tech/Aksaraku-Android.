@@ -462,4 +462,176 @@ return new Blob([Uint8Array.from(o,ch=>ch.charCodeAt(0))],{type:'application/pdf
 const exPdf=n=>saveFile(slug(n.t)+'.pdf',buildPdf(n));
 /* ---------- Init ---------- */
 dbOpen().catch(()=>{LS=true;localStorage.setItem('ak_t','1')}).then(load).then(recover).then(purgeOld).then(async()=>{applyTheme();bioOK=await Bio.available();if(hasLock())lockUI();render();navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}).catch(()=>{$('#app').innerHTML='<p class="empty">Penyimpanan browser tidak tersedia. Buka bukan di mode pribadi.</p>'});
-</script></body></html>
+</script>
+ <!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Aksaraku</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f5f3ef;
+      color: #222;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      touch-action: pan-y;
+    }
+    header {
+      background: #2f5d50;
+      color: #fff;
+      padding: 14px 16px;
+      font-weight: 700;
+    }
+    .tabs {
+      display: flex;
+      background: #2f5d50;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 12px 8px;
+      border: none;
+      background: transparent;
+      color: rgba(255,255,255,0.75);
+      font-weight: 600;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      color: #fff;
+      border-bottom-color: #ffd166;
+    }
+    main {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .page { display: none; }
+    .page.active { display: block; }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+  </style>
+</head>
+<body>
+  <header>Aksaraku</header>
+  <nav class="tabs">
+    <button class="tab-btn active" data-page="page-0">Beranda</button>
+    <button class="tab-btn" data-page="page-1">Catatan</button>
+    <button class="tab-btn" data-page="page-2">Setelan</button>
+  </nav>
+
+  <main id="swipe-area">
+    <section id="page-0" class="page active">
+      <div class="card">
+        <h3>Selamat Datang di Aksaraku</h3>
+        <p style="margin-top:8px;">Geser layar ke kiri atau kanan untuk pindah halaman, dan tekan tombol Back untuk kembali.</p>
+      </div>
+    </section>
+
+    <section id="page-1" class="page">
+      <div class="card">
+        <h3>Catatan</h3>
+        <p style="margin-top:8px;">Isi catatan atau tulisan kamu akan tampil di sini.</p>
+      </div>
+    </section>
+
+    <section id="page-2" class="page">
+      <div class="card">
+        <h3>Setelan</h3>
+        <p style="margin-top:8px;">Pengaturan tampilan dan preferensi aplikasi.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+      const pages = Array.from(document.querySelectorAll('.page'));
+      const swipeArea = document.getElementById('swipe-area') || document.body;
+
+      let currentIndex = 0;
+      let stack = [];
+      let isBackNav = false;
+
+      function activateTab(index, recordHistory = true) {
+        if (index < 0 || index >= tabs.length) return;
+        if (index !== currentIndex && recordHistory && !isBackNav) {
+          stack.push(currentIndex);
+          try { history.pushState({ tab: index }, '', '#tab-' + index); } catch (e) {}
+        }
+        currentIndex = index;
+        tabs.forEach((btn, i) => btn.classList.toggle('active', i === index));
+        pages.forEach((pg, i) => pg.classList.toggle('active', i === index));
+      }
+
+      tabs.forEach((btn, idx) => {
+        btn.addEventListener('click', () => activateTab(idx, true));
+      });
+
+      let startX = 0;
+      let startY = 0;
+      let tracking = false;
+
+      swipeArea.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        tracking = true;
+      }, { passive: true });
+
+      swipeArea.addEventListener('touchend', (e) => {
+        if (!tracking || !e.changedTouches.length) return;
+        tracking = false;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+
+        if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0 && currentIndex < tabs.length - 1) {
+            activateTab(currentIndex + 1, true);
+          } else if (dx > 0 && currentIndex > 0) {
+            activateTab(currentIndex - 1, true);
+          }
+        }
+      }, { passive: true });
+
+      function handleBack() {
+        if (stack.length > 0) {
+          const prev = stack.pop();
+          isBackNav = true;
+          activateTab(prev, false);
+          setTimeout(() => { isBackNav = false; }, 50);
+          return true;
+        }
+        if (currentIndex > 0) {
+          activateTab(0, false);
+          return true;
+        }
+        return false;
+      }
+
+      window.addEventListener('popstate', () => {
+        const handled = handleBack();
+        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (!handled && capApp) capApp.exitApp();
+      });
+
+      document.addEventListener('deviceready', () => {
+        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (capApp && capApp.addListener) {
+          capApp.addListener('backButton', () => {
+            if (!handleBack()) capApp.exitApp();
+          });
+        }
+      }, false);
+    })();
+  </script>
+</body>
+</html>
+</body></html>
